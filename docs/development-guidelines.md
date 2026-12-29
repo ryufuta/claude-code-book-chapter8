@@ -30,6 +30,7 @@ Prettierの設定に従う: 2スペース、80文字、シングルクォート�
 
 - `strict` を有効にし、`any` は使わない。外部から来た値は `unknown` で受け取って検証する
 - 公開する関数とメソッドには戻り値の型を書く
+- 上の2つとレイヤーの依存ルールは、ESLintでエラーとして検出する。現在の設定では検出できないため、実装開始時に [技術仕様書](./architecture.md) の設定変更を適用する
 - オブジェクトの構造には `interface`、ユニオン型には `type` を使う
 - 相対importには拡張子 `.js` を付ける。ビルド後にNode.jsが直接解決するため
 - 型だけを使う場合は `import type` を使う
@@ -88,6 +89,7 @@ export class TaskNotFoundError extends TaskCliError {
 
 - タスクの更新は必ず `TaskRepository.update` を通す。`read` の結果を書き戻すと、同時に行われた更新が失われるため
 - `git` の実行は `GitClient` だけで行い、引数は配列で渡す
+- サービスからファイルを直接読み書きしない。Gitフックと除外設定の書き込みは `GitSetupRepository` で行う
 - `git switch --force` など、未コミットの変更を失う可能性のある操作は使わない
 
 ```typescript
@@ -139,7 +141,7 @@ Task-Id: 5
 ### プルリクエストプロセス
 
 **作成前のチェック**:
-- [ ] `npm run lint`、`npm run typecheck`、`npm test`、`npm run build` が成功する
+- [ ] `npm run lint`、`npm run typecheck`、`npm run build`、`npm test` がこの順で成功する
 - [ ] 変更した動作のテストがある
 - [ ] 影響する `docs/` を更新した
 - [ ] 1つの目的に絞られている(300行以内を目安)
@@ -180,7 +182,9 @@ Closes #[Issue番号]
 | 統合 | ファイルとGitの連携 | 一時ディレクトリで実物を使う | 20% |
 | E2E | ビルド済みCLIの操作 | 実物を使う | 10% |
 
-**カバレッジ目標**: 全体80%以上(`vitest.config.ts` で設定済み)、`src/services/` は90%以上(実装時に設定を追加)
+**カバレッジ目標**: 全体80%以上(`vitest.config.ts` で設定済み)、`src/services/` は90%以上(実装時に設定を追加)。E2Eテストはカバレッジに含まれないため、CLIのコマンドにもユニットテストを書く
+
+E2Eテストはビルド済みのCLIを使う。`npm test` は `pretest` で先にビルドする(実装時に設定)。`npm run test:watch` ではビルドされないため、E2Eテストの前に `npm run build` を実行する。
 
 ### テストの書き方
 
@@ -254,7 +258,7 @@ describe('TaskService', () => {
 
 Node.js、npm、Gitは開発コンテナに含まれる。
 
-開発コンテナはNode.jsのLTS版を導入するため、24より新しい版になることがある。Node.js 24にない機能は使わない。
+サポート対象の最小バージョンであるNode.js 24で開発する。現在の開発コンテナは `lts` を指定しており、より新しい版が入るため、実装開始時に `24` へ固定する。
 
 ### セットアップ手順
 
@@ -277,7 +281,7 @@ npm test
 |----------|------|
 | `npm run build` | `dist/` にビルド |
 | `npm run dev` | 変更を監視してビルド |
-| `npm test` | テストを1回実行 |
+| `npm test` | テストを1回実行(実装時の設定変更後は、先にビルドも実行) |
 | `npm run test:watch` | 変更を監視してテスト |
 | `npm run test:coverage` | カバレッジを測定 |
 | `npm run lint` | 静的解析 |

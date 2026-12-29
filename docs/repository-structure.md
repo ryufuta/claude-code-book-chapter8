@@ -13,7 +13,7 @@ claude-code-book-chapter8/
 │   ├── services/              # サービスレイヤー
 │   ├── validators/            # 入力検証
 │   ├── repositories/          # データレイヤー: タスクデータ
-│   ├── git/                   # データレイヤー: Git操作
+│   ├── git/                   # データレイヤー: Git操作とフックの設定
 │   ├── errors/                # エラークラス
 │   └── types/                 # 型定義
 ├── tests/
@@ -42,7 +42,7 @@ claude-code-book-chapter8/
 
 **役割**: 各レイヤーのオブジェクトを組み立て、CLIを起動する。業務ルールは書かない。
 
-全レイヤーへの依存が許される唯一のファイル。先頭に `#!/usr/bin/env node` を記述する。
+全レイヤーへの依存が許される唯一のファイル。プロジェクトのルートを求め、`ServiceFactory` を実装する。先頭に `#!/usr/bin/env node` を記述する。
 
 #### cli/
 
@@ -52,6 +52,7 @@ claude-code-book-chapter8/
 ```
 cli/
 ├── createProgram.ts       # Commander.jsの組み立て
+├── ServiceFactory.ts      # サービスを取得するインターフェース
 ├── TaskFormatter.ts       # 一覧と詳細の整形
 ├── confirm.ts             # 確認プロンプト
 ├── handleError.ts         # エラー表示と終了コード
@@ -94,13 +95,14 @@ services/
 
 #### validators/
 
-**役割**: タイトル、ID、slugの検証。副作用のない関数だけを置く
+**役割**: タイトル、ID、slug、ブランチ名の検証。副作用のない関数だけを置く。どのレイヤーからも利用できる
 
 **配置ファイル**:
 ```
 validators/
 ├── validateTitle.ts
 ├── validateSlug.ts
+├── isTaskBranchName.ts    # 保存データのブランチ名を検証
 └── parseTaskId.ts
 ```
 
@@ -121,24 +123,25 @@ repositories/
 ```
 
 **依存関係**:
-- 依存可能: `errors/`、`types/`
-- 依存禁止: `cli/`、`services/`、`git/`、`validators/`
+- 依存可能: `validators/`、`errors/`、`types/`
+- 依存禁止: `cli/`、`services/`、`git/`
 
 #### git/
 
-**役割**: `git` コマンドの実行
+**役割**: `git` コマンドの実行と、Gitフック・除外設定のファイルの読み書き
 
 **配置ファイル**:
 ```
 git/
-└── GitClient.ts
+├── GitClient.ts
+└── GitSetupRepository.ts  # フックと除外設定
 ```
 
 `git` の子プロセスを起動してよいのは、このディレクトリだけとする。
 
 **依存関係**:
-- 依存可能: `errors/`、`types/`
-- 依存禁止: `cli/`、`services/`、`repositories/`、`validators/`
+- 依存可能: `validators/`、`errors/`、`types/`
+- 依存禁止: `cli/`、`services/`、`repositories/`
 
 #### errors/
 
@@ -154,7 +157,9 @@ git/
 
 **役割**: 複数のレイヤーで使う型の定義
 
-**配置ファイル**: `Task.ts`(`Task`、`TaskStatus`、`TaskStore`)
+**配置ファイル**:
+- `Task.ts`: `Task`、`TaskStatus`、`TaskStore`
+- `HookSetupResult.ts`: フックの設定結果
 
 **依存関係**: 他のディレクトリに依存しない
 
@@ -167,9 +172,14 @@ git/
 ```
 tests/unit/
 ├── cli/
-│   └── TaskFormatter.test.ts
+│   ├── TaskFormatter.test.ts
+│   ├── handleError.test.ts
+│   └── commands/
+│       └── addCommand.test.ts # 他のコマンドも同様に作成
 ├── services/
+│   ├── ProjectService.test.ts
 │   ├── TaskService.test.ts
+│   ├── CommitHookService.test.ts
 │   └── generateBranchName.test.ts
 └── validators/
     └── validateTitle.test.ts
@@ -183,6 +193,7 @@ tests/unit/
 tests/integration/
 ├── task-repository.test.ts
 ├── git-client.test.ts
+├── git-setup.test.ts
 ├── project-init.test.ts
 └── commit-hook.test.ts
 ```
@@ -259,6 +270,8 @@ repositories/   git/
 
 - 逆方向の依存と、`cli/` からデータレイヤーへの直接の依存を禁止する
 - `repositories/` と `git/` は互いに依存しない。両者の連携は `services/` で行う
+- `validators/`、`errors/`、`types/` は全レイヤーから利用できる
+- 禁止する依存は、ESLintの `no-restricted-imports` で検出する(実装時に設定)
 - 循環依存を禁止する
 
 ```typescript
@@ -298,7 +311,7 @@ import { TaskRepository } from '../../repositories/TaskRepository.js';
 
 ### .task/ (TaskCLIのデータ)
 
-利用者のプロジェクトで `task init` が作成する。本リポジトリでTaskCLIを使う場合も、コミットしない。
+利用者のプロジェクトで `task init` が作成する。`task init` がローカルの `.git/info/exclude` に登録するため、本リポジトリでも `.gitignore` への追加は不要。
 
 ## 除外設定
 

@@ -113,7 +113,7 @@ TaskCLIのドキュメントとコードで使用する用語を定義する。
 | ステータス | 意味 | この状態になる操作 | 次の状態 |
 |----------|------|---------|---------|
 | `open` | 新規。まだ開始していない | `task add` | `in_progress`、`completed`、`archived` |
-| `in_progress` | 作業中 | `task start` | `completed`、`archived` |
+| `in_progress` | 作業中 | `task start` | `in_progress`(再度の `start`)、`completed`、`archived` |
 | `completed` | 完了 | `task done` | `in_progress`、`archived` |
 | `archived` | アーカイブ済み | `task archive` | なし |
 
@@ -131,7 +131,7 @@ stateDiagram-v2
     archived --> [*]
 ```
 
-コマンド名は `done` だが、ステータス名は `completed` を使う。
+コマンド名は `done` だが、ステータス名は `completed` を使う。`task delete` は、どのステータスのタスクにも実行できる。
 
 ### 優先度(P0・P1・P2)
 
@@ -184,7 +184,13 @@ Post-MVPで検討している、タスク自体の優先度(`--priority`)とは�
 |----------|----------------|
 | CLI | 各コマンド、`TaskFormatter` |
 | サービス | `ProjectService`、`TaskService`、`CommitHookService` |
-| データ | `TaskRepository`、`GitClient` |
+| データ | `TaskRepository`、`GitClient`、`GitSetupRepository` |
+
+### ServiceFactory
+
+**定義**: CLIレイヤーが、必要な時点でサービスを取得するためのインターフェース
+
+**本プロジェクトでの適用**: `src/index.ts` で実装し、データレイヤーの組み立てをCLIレイヤーから隠す
 
 ### 不可分な更新
 
@@ -225,6 +231,12 @@ Post-MVPで検討している、タスク自体の優先度(`--priority`)とは�
 **公式サイト**: https://git-scm.com/docs/git-interpret-trailers
 
 **本プロジェクトでの用途**: `Task-Id` の追記
+
+### scissors行
+
+**定義**: `git commit -v` などで、コミットメッセージと参考情報の境目を示す行。Gitはこの行以降をメッセージに含めない
+
+**本プロジェクトでの扱い**: メッセージが空かどうかを判定するときに、この行以降を取り除く
 
 ### detached HEAD
 
@@ -277,7 +289,7 @@ Post-MVPで検討している、タスク自体の優先度(`--priority`)とは�
 
 ## エラー・例外
 
-利用者に説明できるエラーは、`TaskCliError` を継承する。終了コードはいずれも1とする。
+利用者に説明できるエラーは、基底クラス `TaskCliError` を継承する。終了コードはいずれも1とする。
 
 | クラス名 | 発生条件 | 対処方法 |
 |----------|----------|----------|
