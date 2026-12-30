@@ -102,6 +102,7 @@ Visual Studio Codeで「Reopen in Container」を選択すると、自動的に�
 
 - Node.js 24環境の構築
 - npm installの実行
+- TaskCLIのビルドと `task` コマンドの登録(`npm run build`、`npm link`)
 - Claude Codeの最新版インストール
 
 ※ Dev Containerを利用する際は、事前にDockerのインストールが必要です。
