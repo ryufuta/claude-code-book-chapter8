@@ -128,7 +128,11 @@ erDiagram
 
 ```typescript
 class TaskFormatter {
-  formatList(tasks: Task[], currentBranch: string | null): string;
+  formatList(
+    tasks: Task[],
+    currentBranch: string | null,
+    archivedCount?: number
+  ): string;
   formatDetail(task: Task): string;
 }
 
@@ -146,6 +150,8 @@ interface ServiceFactory {
 ```
 
 **依存関係**: サービスレイヤー
+
+出力先、確認プロンプト、サービスの取得は `CliContext` にまとめてコマンドに渡し、テスト時に差し替える。色の要否は `src/index.ts` で判定し、`TaskFormatter` に渡す。
 
 **組み立て**: `ServiceFactory` は `src/index.ts` で実装する。`findProjectRoot(process.cwd())` でルートを求め、`TaskRepository` と `GitClient` に渡す。CLIレイヤーは、`ServiceFactory` を通じてサービスだけを受け取る。
 
@@ -188,6 +194,7 @@ interface CreateTaskInput {
 interface TaskListResult {
   tasks: Task[];
   currentBranch: string | null;
+  archivedCount: number; // 表示対象に含めなかった件数
   warnings: string[];
 }
 
@@ -229,7 +236,7 @@ class CommitHookService {
 
 ```typescript
 class TaskRepository {
-  constructor(rootDir: string);
+  constructor(rootDir: string, onWarning?: (message: string) => void);
   /**
    * 空のデータを作成する。既に存在する場合は検証だけを行い false を返す。
    * tasks.json がなくバックアップだけがある場合は StorageError
@@ -302,8 +309,11 @@ class GitSetupRepository {
   addExclude(excludeFile: string, pattern: string): Promise<void>;
   /** 上書きが必要な既存のフックは変更せず、manual_required を返す */
   installHook(hookFile: string): Promise<HookSetupResult>;
-  /** フックに task hook commit-msg の記述があるか調べる */
-  hasHookCommand(hookFile: string): Promise<boolean>;
+  /** フックに task hook commit-msg の記述があり、実行される状態かを調べる */
+  hasHookCommand(
+    hookFile: string,
+    options: { requireExecutable: boolean }
+  ): Promise<boolean>;
 }
 ```
 
@@ -352,9 +362,13 @@ sequenceDiagram
 | `core.hooksPath` があり、対象のフックに `task hook commit-msg` の記述がある | 変更しない | `already_installed` |
 | `core.hooksPath` があり、記述またはフックがない | 変更しない | `manual_required` |
 | `commit-msg` がない | フックを作成し、実行権限を付ける | `installed` |
-| `commit-msg` に `# managed-by: taskcli` がある | 必要なら最新の内容に更新する | `already_installed` |
+| `commit-msg` がTaskCLIの生成した内容と一致する | 実行権限を付ける | `already_installed` |
 | `commit-msg` に `task hook commit-msg` の記述がある | 変更しない | `already_installed` |
 | その他の `commit-msg` がある | 変更しない | `manual_required` |
+
+利用者が追記した内容を失わないよう、生成した内容と異なるフックは書き換えない。生成する内容を変更する場合は、過去の内容と完全に一致するフックだけを更新する。
+
+Windows以外では、実行権限のないフックは記述があっても `manual_required` とする。Husky 9 の `.husky/commit-msg` は `sh` で実行されるため、対象外とする。
 
 `core.hooksPath` がある場合に対象とするフック:
 
@@ -491,8 +505,8 @@ sequenceDiagram
 **本文の判定(`getMessageBody`)**: 元のファイルは変更せず、次の順に取り除いた結果を返す。
 
 1. エディタを使った場合は、scissors行(`# ------------------------ >8 ------------------------`)以降を除く。`git commit -v` の差分が該当する
-2. `git stripspace` で余分な空白を除く。エディタを使った場合だけ `--strip-comments` を付ける
-3. `commit.template` の内容を同じ方法で整形し、先頭が一致すればその部分を除く
+2. `git stripspace` で余分な空白を除く。エディタを使い、`commit.cleanup` が未設定、`default`、`strip` の場合だけ `--strip-comments` を付ける
+3. エディタを使った場合は、`commit.template` の内容を同じ方法で整形し、先頭が一致すればその部分を除く
 4. `Signed-off-by:` で始まる行を除く
 
 エディタを使わないコミットでは、Gitがフックに環境変数 `GIT_EDITOR=:` を渡すことで判定する。`git commit -m "#12 を修正"` のように `#` で始まるメッセージを、コメントと誤認しないため。
@@ -741,7 +755,8 @@ task add "タイトル" で追加、task list --all ですべて表示できま�
 |------|------|
 | 作成予定のブランチが既にある | `--slug` で別の名前を指定する |
 | 紐付け済みのブランチがない | `git branch <ブランチ名>` で作り直してから再実行する |
-| 未コミットの変更で切り替えられない | コミットまたは `git stash` の後に再実行する |
+| 未コミットの変更がある状態で切り替えられない | コミットまたは `git stash` の後に再実行する |
+| その他の理由で切り替えられない | Gitの出力を確認する |
 | `feature` という名前のブランチがあり作成できない | そのブランチの名前を変更する。`--slug` では解決しない |
 | Gitが所有者の不一致で拒否する | Gitの出力に従い、`safe.directory` を設定する |
 | `tasks.json` が破損している、または `tasks.json.bak` だけがある | `tasks.json.bak` の内容を確認し、`tasks.json` にコピーする |
@@ -753,6 +768,8 @@ task add "タイトル" で追加、task list --all ですべて表示できま�
 - TaskCLIを使わずにブランチ名を変更すると、紐付けは失われる
 - `git clean -fdx` を実行すると、`.task/` はバックアップも含めて削除される
 - `git commit --template <file>` で指定したテンプレートは、フックから判別できない。未編集のまま保存すると、`Task-Id` が追記されてコミットが成立する
+- `git commit --cleanup=<mode>` の指定は、フックから判別できない
+- Gitリポジトリ外で初期化した後に `git init` した場合は、`task init` を再実行するまでGit連携と除外設定が有効にならない
 - `git worktree` で追加した作業ツリーとは、タスクデータを共有しない
 - `task` という名前の別のコマンド(go-task、Taskwarriorなど)とは、同時に使用できない
 

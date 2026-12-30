@@ -53,6 +53,8 @@ claude-code-book-chapter8/
 cli/
 ├── createProgram.ts       # Commander.jsの組み立て
 ├── ServiceFactory.ts      # サービスを取得するインターフェース
+├── CliContext.ts          # コマンドに渡す入出力とサービス
+├── style.ts               # 色付けと制御文字の除去
 ├── TaskFormatter.ts       # 一覧と詳細の整形
 ├── confirm.ts             # 確認プロンプト
 ├── handleError.ts         # エラー表示と終了コード
@@ -173,6 +175,7 @@ git/
 tests/unit/
 ├── cli/
 │   ├── TaskFormatter.test.ts
+│   ├── confirm.test.ts
 │   ├── handleError.test.ts
 │   └── commands/
 │       └── addCommand.test.ts # 他のコマンドも同様に作成
