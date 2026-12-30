@@ -8,21 +8,26 @@ export default defineConfig({
       'src/**/*.{test,spec}.{ts,tsx}',
       'tests/**/*.{test,spec}.{ts,tsx}',
     ],
+    setupFiles: ['tests/fixtures/setup.ts'],
+    // 実際のGitやCLIを起動するテストがあるため、既定の5秒より長くする
+    testTimeout: 30000,
+    hookTimeout: 30000,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
-      exclude: [
-        'node_modules/**',
-        'dist/**',
-        '.steering/**',
-        '**/*.config.{ts,js}',
-        '**/types/**',
-      ],
+      include: ['src/**/*.ts'],
+      exclude: ['**/types/**'],
       thresholds: {
         branches: 80,
         functions: 80,
         lines: 80,
         statements: 80,
+        'src/services/**': {
+          branches: 90,
+          functions: 90,
+          lines: 90,
+          statements: 90,
+        },
       },
     },
   },
